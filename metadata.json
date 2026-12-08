@@ -1,0 +1,6 @@
+{
+  "name": "EcoPulse",
+  "description": "Smart water and electricity conservation platform for monitoring usage, detecting anomalies, scanning location QRs, reporting wastage, and earning Green Score rewards.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

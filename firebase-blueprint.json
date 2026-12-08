@@ -1,0 +1,158 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile for EcoPulse individual and institutional users.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "email": { "type": "string", "description": "Verified email address" },
+        "displayName": { "type": "string", "description": "User full name" },
+        "accountType": { "type": "string", "enum": ["INDIVIDUAL", "INSTITUTIONAL"] },
+        "organizationName": { "type": "string", "description": "Institution or building name if applicable" },
+        "status": { "type": "string", "enum": ["ACTIVE", "SUSPENDED"] },
+        "greenScore": { "type": "integer", "description": "Verified conservation points" },
+        "conservedActionsCount": { "type": "integer" },
+        "resolvedReportsCount": { "type": "integer" },
+        "badges": { "type": "array", "description": "Unlocked digital badge IDs" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "email", "displayName", "accountType", "status", "greenScore", "conservedActionsCount", "resolvedReportsCount", "badges", "createdAt", "updatedAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Non-PII public conservation leaderboard entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "accountType": { "type": "string", "enum": ["INDIVIDUAL", "INSTITUTIONAL"] },
+        "organizationName": { "type": "string" },
+        "greenScore": { "type": "integer" },
+        "badgeCount": { "type": "integer" },
+        "conservedActionsCount": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "accountType", "greenScore", "badgeCount", "conservedActionsCount", "updatedAt"]
+    },
+    "EcoLocation": {
+      "title": "EcoLocation",
+      "description": "Registered physical location with QR identification.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "name": { "type": "string" },
+        "category": { "type": "string", "enum": ["CLASSROOM", "LABORATORY", "WASHROOM", "KITCHEN", "OFFICE", "RESIDENTIAL", "OTHER"] },
+        "buildingOrZone": { "type": "string" },
+        "qrCodeValue": { "type": "string" },
+        "scope": { "type": "string", "enum": ["PERSONAL", "INSTITUTIONAL"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "category", "qrCodeValue", "scope", "active", "createdAt", "updatedAt"]
+    },
+    "ConsumptionRecord": {
+      "title": "ConsumptionRecord",
+      "description": "Manually entered or clearly tagged simulated water or electricity consumption record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "resourceType": { "type": "string", "enum": ["WATER", "ELECTRICITY"] },
+        "locationId": { "type": "string" },
+        "locationName": { "type": "string" },
+        "locationCategory": { "type": "string", "enum": ["CLASSROOM", "LABORATORY", "WASHROOM", "KITCHEN", "OFFICE", "RESIDENTIAL", "OTHER"] },
+        "quantity": { "type": "number" },
+        "unit": { "type": "string", "enum": ["L", "kWh"] },
+        "periodType": { "type": "string", "enum": ["DAILY", "WEEKLY", "MONTHLY"] },
+        "recordDateMillis": { "type": "integer" },
+        "notes": { "type": "string" },
+        "simulated": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "resourceType", "locationId", "locationName", "locationCategory", "quantity", "unit", "periodType", "recordDateMillis", "simulated", "createdAt", "updatedAt"]
+    },
+    "WastageReport": {
+      "title": "WastageReport",
+      "description": "User-submitted water or electricity wastage report with tracking status.",
+      "type": "object",
+      "properties": {
+        "reportCode": { "type": "string" },
+        "userId": { "type": "string" },
+        "reporterName": { "type": "string" },
+        "wastageType": { "type": "string", "enum": ["WATER_LEAKAGE", "ELECTRICITY_WASTAGE", "UNNECESSARY_LIGHTING", "UNNECESSARY_FAN", "OTHER"] },
+        "resourceType": { "type": "string", "enum": ["WATER", "ELECTRICITY"] },
+        "locationId": { "type": "string" },
+        "locationName": { "type": "string" },
+        "locationCategory": { "type": "string", "enum": ["CLASSROOM", "LABORATORY", "WASHROOM", "KITCHEN", "OFFICE", "RESIDENTIAL", "OTHER"] },
+        "description": { "type": "string" },
+        "photoDataBase64": { "type": "string" },
+        "status": { "type": "string", "enum": ["SUBMITTED", "UNDER_REVIEW", "IN_PROGRESS", "RESOLVED", "REJECTED"] },
+        "adminComment": { "type": "string" },
+        "rewardPointsAwarded": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reportCode", "userId", "reporterName", "wastageType", "resourceType", "locationId", "locationName", "locationCategory", "description", "status", "rewardPointsAwarded", "createdAt", "updatedAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "User-scoped conservation alert, reminder, report update, or achievement notification.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "type": { "type": "string", "enum": ["ANOMALY_WATER", "ANOMALY_ELECTRICITY", "SUSPECTED_WASTAGE", "REMINDER", "REPORT_STATUS", "ACHIEVEMENT"] },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "read": { "type": "boolean" },
+        "referenceId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "type", "title", "message", "read", "createdAt", "updatedAt"]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Trusted admin role document.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "grantedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "grantedBy", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account profiles."
+    },
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Public non-PII Green Score leaderboard entries."
+    },
+    "/locations/{locationId}": {
+      "schema": { "$ref": "#/entities/EcoLocation" },
+      "description": "Registered physical locations and QR codes."
+    },
+    "/users/{userId}/consumptions/{recordId}": {
+      "schema": { "$ref": "#/entities/ConsumptionRecord" },
+      "description": "User-isolated water and electricity consumption records."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/WastageReport" },
+      "description": "Wastage reports submitted by users and reviewed by admins."
+    },
+    "/users/{userId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "User-isolated notifications for anomalies, reminders, report statuses, and achievements."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Registry of administrator UIDs."
+    }
+  }
+}

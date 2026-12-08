@@ -1,0 +1,313 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        ('email_verified' in request.auth.token &&
+         request.auth.token.email_verified == true &&
+         'email' in request.auth.token &&
+         request.auth.token.email == 'shyamv3045@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidCategory(cat) {
+      return cat in ['CLASSROOM', 'LABORATORY', 'WASHROOM', 'KITCHEN', 'OFFICE', 'RESIDENTIAL', 'OTHER'];
+    }
+
+    // --- ENTITY VALIDATION HELPERS ---
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.accountType in ['INDIVIDUAL', 'INSTITUTIONAL'] &&
+             (!('organizationName' in data) || (data.organizationName is string && data.organizationName.size() <= 120)) &&
+             data.status in ['ACTIVE', 'SUSPENDED'] &&
+             data.greenScore is int && data.greenScore >= 0 && data.greenScore <= 1000000 &&
+             data.conservedActionsCount is int && data.conservedActionsCount >= 0 && data.conservedActionsCount <= 100000 &&
+             data.resolvedReportsCount is int && data.resolvedReportsCount >= 0 && data.resolvedReportsCount <= 100000 &&
+             data.badges is list && data.badges.size() <= 25 && (data.badges.size() == 0 || data.badges[0] is string) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.accountType in ['INDIVIDUAL', 'INSTITUTIONAL'] &&
+             (!('organizationName' in data) || (data.organizationName is string && data.organizationName.size() <= 120)) &&
+             data.greenScore is int && data.greenScore >= 0 && data.greenScore <= 1000000 &&
+             data.badgeCount is int && data.badgeCount >= 0 && data.badgeCount <= 25 &&
+             data.conservedActionsCount is int && data.conservedActionsCount >= 0 && data.conservedActionsCount <= 100000 &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidEcoLocation(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             isValidCategory(data.category) &&
+             (!('buildingOrZone' in data) || (data.buildingOrZone is string && data.buildingOrZone.size() <= 80)) &&
+             data.qrCodeValue is string && data.qrCodeValue.size() >= 4 && data.qrCodeValue.size() <= 160 &&
+             data.scope in ['PERSONAL', 'INSTITUTIONAL'] &&
+             data.active is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidConsumptionRecord(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.resourceType in ['WATER', 'ELECTRICITY'] &&
+             data.locationId is string && data.locationId.size() <= 128 &&
+             data.locationName is string && data.locationName.size() >= 1 && data.locationName.size() <= 80 &&
+             isValidCategory(data.locationCategory) &&
+             data.quantity is number && data.quantity > 0 && data.quantity <= 10000000 &&
+             data.unit in ['L', 'kWh'] &&
+             data.periodType in ['DAILY', 'WEEKLY', 'MONTHLY'] &&
+             data.recordDateMillis is int && data.recordDateMillis > 0 &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 300)) &&
+             data.simulated is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidWastageReport(data) {
+      return data.reportCode is string && data.reportCode.size() >= 6 && data.reportCode.size() <= 40 &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.reporterName is string && data.reporterName.size() >= 1 && data.reporterName.size() <= 80 &&
+             data.wastageType in ['WATER_LEAKAGE', 'ELECTRICITY_WASTAGE', 'UNNECESSARY_LIGHTING', 'UNNECESSARY_FAN', 'OTHER'] &&
+             data.resourceType in ['WATER', 'ELECTRICITY'] &&
+             data.locationId is string && data.locationId.size() <= 128 &&
+             data.locationName is string && data.locationName.size() >= 1 && data.locationName.size() <= 80 &&
+             isValidCategory(data.locationCategory) &&
+             data.description is string && data.description.size() >= 5 && data.description.size() <= 500 &&
+             (!('photoDataBase64' in data) || (data.photoDataBase64 is string && data.photoDataBase64.size() <= 350000)) &&
+             data.status in ['SUBMITTED', 'UNDER_REVIEW', 'IN_PROGRESS', 'RESOLVED', 'REJECTED'] &&
+             (!('adminComment' in data) || (data.adminComment is string && data.adminComment.size() <= 400)) &&
+             data.rewardPointsAwarded is int && data.rewardPointsAwarded >= 0 && data.rewardPointsAwarded <= 5000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidNotification(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.type in ['ANOMALY_WATER', 'ANOMALY_ELECTRICITY', 'SUSPECTED_WASTAGE', 'REMINDER', 'REPORT_STATUS', 'ACHIEVEMENT'] &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             data.message is string && data.message.size() >= 1 && data.message.size() <= 350 &&
+             data.read is bool &&
+             (!('referenceId' in data) || (data.referenceId is string && data.referenceId.size() <= 128)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- COLLECTIONS ---
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId) &&
+                       isOwner(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'ACTIVE' &&
+                       incoming().greenScore == 0 &&
+                       incoming().conservedActionsCount == 0 &&
+                       incoming().resolvedReportsCount == 0 &&
+                       incoming().badges.size() == 0 &&
+                       incoming().keys().hasAll(['userId', 'email', 'displayName', 'accountType', 'status', 'greenScore', 'conservedActionsCount', 'resolvedReportsCount', 'badges', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'email', 'displayName', 'accountType', 'organizationName', 'status', 'greenScore', 'conservedActionsCount', 'resolvedReportsCount', 'badges', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isValidId(userId) &&
+                       isSignedIn() &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().email == existing().email &&
+                       incoming().createdAt == existing().createdAt && (
+                         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'accountType', 'organizationName', 'status', 'greenScore', 'conservedActionsCount', 'resolvedReportsCount', 'badges', 'updatedAt'])) ||
+                         (isOwner(userId) &&
+                          existing().status == 'ACTIVE' &&
+                          incoming().status == existing().status &&
+                          incoming().resolvedReportsCount == existing().resolvedReportsCount &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'accountType', 'organizationName', 'greenScore', 'conservedActionsCount', 'badges', 'updatedAt']))
+                       );
+
+      allow delete: if isValidId(userId) && isAdmin();
+
+      // User-isolated consumption records
+      match /consumptions/{recordId} {
+        allow get: if isValidId(userId) && isValidId(recordId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+
+        allow create: if isValidId(userId) && isValidId(recordId) &&
+                         isOwner(userId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'resourceType', 'locationId', 'locationName', 'locationCategory', 'quantity', 'unit', 'periodType', 'recordDateMillis', 'simulated', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'resourceType', 'locationId', 'locationName', 'locationCategory', 'quantity', 'unit', 'periodType', 'recordDateMillis', 'notes', 'simulated', 'createdAt', 'updatedAt']) &&
+                         isValidConsumptionRecord(incoming());
+
+        allow update: if isValidId(userId) && isValidId(recordId) &&
+                         isOwner(userId) &&
+                         isValidConsumptionRecord(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['resourceType', 'locationId', 'locationName', 'locationCategory', 'quantity', 'unit', 'periodType', 'recordDateMillis', 'notes', 'simulated', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(recordId) && (isOwner(userId) || isAdmin());
+      }
+
+      // User-isolated notifications
+      match /notifications/{notificationId} {
+        allow get: if isValidId(userId) && isValidId(notificationId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+
+        allow create: if isValidId(userId) && isValidId(notificationId) &&
+                         (isOwner(userId) || isAdmin()) &&
+                         incoming().userId == userId &&
+                         incoming().keys().hasAll(['userId', 'type', 'title', 'message', 'read', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'type', 'title', 'message', 'read', 'referenceId', 'createdAt', 'updatedAt']) &&
+                         isValidNotification(incoming());
+
+        allow update: if isValidId(userId) && isValidId(notificationId) &&
+                         isOwner(userId) &&
+                         isValidNotification(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(notificationId) && (isOwner(userId) || isAdmin());
+      }
+    }
+
+    // Collection group read access for Admin institution-wide consumption monitoring
+    match /{path=**}/consumptions/{recordId} {
+      allow read: if isAdmin();
+    }
+
+    // Non-PII public leaderboard
+    match /leaderboard/{userId} {
+      allow get, list: if isSignedIn();
+
+      allow create: if isValidId(userId) &&
+                       (isOwner(userId) || isAdmin()) &&
+                       incoming().userId == userId &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'accountType', 'greenScore', 'badgeCount', 'conservedActionsCount', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'accountType', 'organizationName', 'greenScore', 'badgeCount', 'conservedActionsCount', 'updatedAt']) &&
+                       isValidLeaderboardEntry(incoming());
+
+      allow update: if isValidId(userId) &&
+                       (isOwner(userId) || isAdmin()) &&
+                       isValidLeaderboardEntry(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'accountType', 'organizationName', 'greenScore', 'badgeCount', 'conservedActionsCount', 'updatedAt']);
+
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // Registered QR locations
+    match /locations/{locationId} {
+      allow get: if isValidId(locationId) && isSignedIn() && (
+        existing().ownerId == request.auth.uid ||
+        existing().scope == 'INSTITUTIONAL' ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.ownerId == request.auth.uid ||
+        resource.data.scope == 'INSTITUTIONAL' ||
+        isAdmin()
+      );
+
+      allow create: if isValidId(locationId) &&
+                       isSignedIn() &&
+                       incoming().ownerId == request.auth.uid &&
+                       (incoming().scope == 'PERSONAL' || isAdmin()) &&
+                       incoming().keys().hasAll(['ownerId', 'name', 'category', 'qrCodeValue', 'scope', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['ownerId', 'name', 'category', 'buildingOrZone', 'qrCodeValue', 'scope', 'active', 'createdAt', 'updatedAt']) &&
+                       isValidEcoLocation(incoming());
+
+      allow update: if isValidId(locationId) &&
+                       isSignedIn() &&
+                       isValidEcoLocation(incoming()) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (isAdmin() || (existing().ownerId == request.auth.uid && incoming().scope == existing().scope)) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'buildingOrZone', 'qrCodeValue', 'scope', 'active', 'updatedAt']);
+
+      allow delete: if isValidId(locationId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // Wastage reports
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+
+      allow create: if isValidId(reportId) &&
+                       isSignedIn() &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'SUBMITTED' &&
+                       incoming().rewardPointsAwarded == 0 &&
+                       !('adminComment' in incoming()) &&
+                       incoming().keys().hasAll(['reportCode', 'userId', 'reporterName', 'wastageType', 'resourceType', 'locationId', 'locationName', 'locationCategory', 'description', 'status', 'rewardPointsAwarded', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['reportCode', 'userId', 'reporterName', 'wastageType', 'resourceType', 'locationId', 'locationName', 'locationCategory', 'description', 'photoDataBase64', 'status', 'rewardPointsAwarded', 'createdAt', 'updatedAt']) &&
+                       isValidWastageReport(incoming());
+
+      allow update: if isValidId(reportId) &&
+                       isSignedIn() &&
+                       isValidWastageReport(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().reportCode == existing().reportCode &&
+                       incoming().createdAt == existing().createdAt && (
+                         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminComment', 'rewardPointsAwarded', 'updatedAt'])) ||
+                         (existing().userId == request.auth.uid &&
+                          existing().status == 'SUBMITTED' &&
+                          incoming().status == 'SUBMITTED' &&
+                          incoming().rewardPointsAwarded == existing().rewardPointsAwarded &&
+                          !('adminComment' in incoming()) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['wastageType', 'resourceType', 'locationId', 'locationName', 'locationCategory', 'description', 'photoDataBase64', 'updatedAt']))
+                       );
+
+      allow delete: if isValidId(reportId) && isSignedIn() && (
+        (existing().userId == request.auth.uid && existing().status == 'SUBMITTED') ||
+        isAdmin()
+      );
+    }
+
+    // Admin registry
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isValidId(adminUid) && isAdmin() &&
+        incoming().userId == adminUid &&
+        incoming().grantedBy is string && incoming().grantedBy.size() <= 128 &&
+        incoming().createdAt is timestamp && incoming().createdAt <= request.time;
+      allow delete: if isValidId(adminUid) && isAdmin();
+    }
+  }
+}
